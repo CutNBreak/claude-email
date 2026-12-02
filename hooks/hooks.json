@@ -1,0 +1,31 @@
+{
+  "description": "claude-email quality gates: pre-send check on MCP email sends, HTML email review after edits",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "mcp__.*__(.*([Ss]end|[Rr]eply|[Ff]orward).*|do_action)",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/pre_send_check.py"],
+            "timeout": 15
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/validate_email_html.py"],
+            "timeout": 20
+          }
+        ]
+      }
+    ]
+  }
+}

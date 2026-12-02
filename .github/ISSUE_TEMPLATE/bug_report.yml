@@ -35,7 +35,7 @@ body:
     attributes:
       label: Environment
       description: OS, runtime version, or any relevant environment details
-      placeholder: "e.g., macOS 14, Python 3.12, Node 20"
+      placeholder: "e.g., Windows 11, Claude Code 2.1.334, plugin or install.sh, Python 3.13"
   - type: textarea
     id: logs
     attributes:

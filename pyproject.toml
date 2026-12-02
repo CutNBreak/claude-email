@@ -1,0 +1,36 @@
+[project]
+name = "claude-email"
+version = "2.0.0"
+description = "Email management and marketing plugin for Claude Code: scripts and hooks"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.11"
+# Runtime: only the deliverability checker needs a third-party package. Each script
+# also declares its own dependencies inline (PEP 723), so `uv run <script>` works alone.
+dependencies = ["dnspython>=2.6"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.15"]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+extend-exclude = [".claude-plugin"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "UP", "B", "SIM", "I", "S", "BLE"]
+ignore = [
+    "E731",   # small lambdas in the report formatter
+    "S603",   # subprocess in tests runs our own hooks
+    "SIM108",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S101", "E501"]

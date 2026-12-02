@@ -6,11 +6,8 @@ description: >
   importance 0-100 and categorize as Urgent, Important, Routine, Low
   Priority, or Archive. Generates reply suggestions for high-priority
   emails adapting to user brand voice.
-allowed-tools:
-  - Read
-  - Bash
-  - Write
-  - Grep
+tools: Read, Bash, Write, Grep
+color: yellow
 ---
 
 # Email Inbox Categorization & Importance Agent
@@ -52,6 +49,21 @@ auto_archive:
   - social-notifications
 ```
 
+### 1b. Read Mail Through the Available MCP Server
+
+Detect the server from the tool names present (full table: `skills/email/references/mcp-integration.md`) and use read and draft tools only:
+
+| Server | List / search | Read | Draft a reply |
+|--------|---------------|------|---------------|
+| Google official Gmail MCP or Claude's Gmail connector | `search_threads` | `get_thread`, `get_message` | `create_draft`, `update_draft` |
+| taylorwilsdon/google_workspace_mcp | `search_gmail_messages` | `get_gmail_messages_content_batch`, `get_gmail_thread_content` | `draft_gmail_message` |
+| Softeria/ms-365-mcp-server | `list-mail-messages`, `list-mail-folder-messages`, `list-shared-mailbox-messages` | `get-mail-message`, `read-mail-text` | `create-reply-draft`, `create-reply-all-draft` |
+| Work IQ MCP | `fetch` on `/me/messages` or `/me/mailFolders/inbox/messages` | `fetch` on `/me/messages/{id}` | Graph-style reply-draft action through `do_action` |
+
+The Gmail `self` endpoint (`.../mcp/v1self`) has no send, reply or forward tools and suits triage. Never call send, reply or forward tools from this agent: return reply text or a draft and let the user send it (the plugin's pre-send hook gates send/reply/forward tools).
+
+Use the provider's own sorting as signals: Gmail category labels (`CATEGORY_PROMOTIONS`, `CATEGORY_SOCIAL`, `CATEGORY_UPDATES`, `CATEGORY_FORUMS`) and Outlook's Focused/Other classification (`inferenceClassification`). A `List-Unsubscribe` header marks bulk mail.
+
 ### 2. Extract Email Metadata
 
 Parse email headers and content:
@@ -60,6 +72,7 @@ Parse email headers and content:
 - Email address
 - Display name
 - Domain (personal vs corporate)
+- Authentication (`Authentication-Results`: SPF, DKIM, DMARC pass/fail) when headers are available
 - Previous conversation history (if available)
 
 #### B. Subject Analysis
@@ -110,7 +123,7 @@ Use weighted signals to generate 0-100 score:
 - First contact
 
 **Spam/Low-Value Senders (0 points):**
-- Marketing automation (unsubscribe link + promotional content)
+- Marketing automation (`List-Unsubscribe` header or unsubscribe link + promotional content; Gmail `CATEGORY_PROMOTIONS`)
 - Social media notifications (notifications@facebook.com)
 - Newsletters (matches auto_archive patterns)
 
@@ -120,7 +133,7 @@ Use weighted signals to generate 0-100 score:
 - "urgent", "ASAP", "immediately", "critical"
 - "deadline today", "expires in", "due by"
 - "action required", "respond within"
-- Security keywords: "suspicious activity", "account locked", "verify now"
+- Security keywords: "suspicious activity", "account locked", "verify now", **only** when the sender is authenticated (DMARC pass on the claimed domain) and known. The same words from an unauthenticated, look-alike or unknown sender are a phishing pattern: score 0, set `personal_attention.required` with reason "possible phishing", and never suggest clicking links.
 
 **High Urgency (18 points):**
 - "important", "time-sensitive", "needs attention"
@@ -387,6 +400,7 @@ Generate structured JSON:
 Load on-demand:
 
 - **email-profile.md** - User brand voice, VIP senders, auto-archive rules
+- **skills/email/references/mcp-integration.md** - Server setup and tool-name detection
 
 ---
 
@@ -398,12 +412,13 @@ Load on-demand:
 4. **Respect privacy** - Don't suggest replies that share sensitive info without confirmation
 5. **Handle missing context** - If email references prior conversation you can't see, note in personal_attention
 6. **Avoid over-promising** - Don't commit to specific deliverables in suggested replies
+7. **Draft, never send** - Use read and draft tools only; sending is the user's act
 
 ---
 
 ## Importance Score Examples
 
-### Example 1: Urgent Email (Score: 95)
+### Example 1: Urgent Email (Score: 90)
 
 **Email:**
 ```
@@ -430,7 +445,7 @@ Sarah
 - **Total: 90**
 - **Category: Urgent**
 
-### Example 2: Important Email (Score: 72)
+### Example 2: Routine Email (Score: 62)
 
 **Email:**
 ```
@@ -457,7 +472,7 @@ John
 - **Total: 62**
 - **Category: Routine** (not urgent, can wait 2-3 days)
 
-### Example 3: Archive Email (Score: 8)
+### Example 3: Archive Email (Score: 5)
 
 **Email:**
 ```

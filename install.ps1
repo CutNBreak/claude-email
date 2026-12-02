@@ -1,129 +1,63 @@
-# install.ps1 — Install claude-email skill ecosystem (Windows)
-# Usage:
-#   iwr -useb https://raw.githubusercontent.com/AgriciDaniel/claude-email/main/install.ps1 | iex
-# Or:
-#   powershell -ExecutionPolicy Bypass -File install.ps1
+# install.ps1 - skills-only install of claude-email on Windows (no plugin hooks).
+#
+# The recommended install is the Claude Code plugin, which also wires the hooks:
+#   /plugin install email --marketplace CutNBreak/claude-email
+#
+# This script copies the skills and agents into %USERPROFILE%\.claude instead:
+#   irm https://raw.githubusercontent.com/CutNBreak/claude-email/main/install.ps1 | iex
+#   .\install.ps1            (from a clone: installs that working tree)
 
 $ErrorActionPreference = "Stop"
 
-$RepoUrl = "https://github.com/AgriciDaniel/claude-email"
+$RepoUrl   = "https://github.com/CutNBreak/claude-email"
 $SkillsDir = Join-Path $env:USERPROFILE ".claude\skills"
 $AgentsDir = Join-Path $env:USERPROFILE ".claude\agents"
 
-function Main {
-    Write-Host "Installing claude-email skill ecosystem..." -ForegroundColor Cyan
-    Write-Host ""
+function Install-ClaudeEmail {
+    if (-not (Get-Command git -ErrorAction SilentlyContinue)) { throw "git not found" }
 
-    # Check prerequisites
-    Check-Prerequisites
+    $temp = $null
+    if ((Test-Path ".\.claude-plugin\plugin.json") -and (Test-Path ".\skills\email")) {
+        $src = (Get-Location).Path
+    } else {
+        $temp = Join-Path $env:TEMP "claude-email-$(Get-Random)"
+        Write-Host "Cloning $RepoUrl..."
+        git clone --depth 1 --quiet $RepoUrl $temp
+        $src = $temp
+    }
 
-    # Create target directories
-    New-Item -ItemType Directory -Force -Path $SkillsDir | Out-Null
-    New-Item -ItemType Directory -Force -Path $AgentsDir | Out-Null
-
-    # Clone repo to temp directory
-    $TempDir = Join-Path $env:TEMP "claude-email-$(Get-Random)"
     try {
-        Write-Host "Cloning repository..."
-        git clone --depth 1 $RepoUrl $TempDir 2>&1 | Out-Null
+        New-Item -ItemType Directory -Force -Path $SkillsDir, $AgentsDir | Out-Null
 
-        # Copy main orchestrator skill
-        Write-Host "Installing main orchestrator skill..."
-        $EmailSkillDir = Join-Path $SkillsDir "email"
-        Copy-Item -Path (Join-Path $TempDir "email") -Destination $EmailSkillDir -Recurse -Force
-
-        # Copy sub-skills
-        Write-Host "Installing sub-skills..."
-        $SubSkillsPath = Join-Path $TempDir "skills"
-        if (Test-Path $SubSkillsPath) {
-            Get-ChildItem -Path $SubSkillsPath -Directory -Filter "email-*" | ForEach-Object {
-                $SkillName = $_.Name
-                Copy-Item -Path $_.FullName -Destination (Join-Path $SkillsDir $SkillName) -Recurse -Force
-                Write-Host "  ✓ $SkillName" -ForegroundColor Green
-            }
+        # skills\<x> installs as email-<x> (email stays email); skills find their shared
+        # references and scripts at ..\email\, which this layout keeps.
+        Get-ChildItem -Path (Join-Path $src "skills") -Directory | ForEach-Object {
+            $target = if ($_.Name -eq "email") { "email" } else { "email-$($_.Name)" }
+            $dest = Join-Path $SkillsDir $target
+            if (Test-Path $dest) { Remove-Item -Recurse -Force $dest }
+            Copy-Item -Path $_.FullName -Destination $dest -Recurse
+            Write-Host "  skill  $target"
         }
 
-        # Copy agents
-        Write-Host "Installing agents..."
-        $AgentsPath = Join-Path $TempDir "agents"
-        if (Test-Path $AgentsPath) {
-            Get-ChildItem -Path $AgentsPath -File -Filter "email-*.md" | ForEach-Object {
-                $AgentName = $_.Name
-                Copy-Item -Path $_.FullName -Destination (Join-Path $AgentsDir $AgentName) -Force
-                Write-Host "  ✓ $AgentName" -ForegroundColor Green
-            }
+        Get-ChildItem -Path (Join-Path $src "agents") -File -Filter "email-*.md" | ForEach-Object {
+            Copy-Item -Path $_.FullName -Destination $AgentsDir -Force
+            Write-Host "  agent  $($_.Name)"
         }
 
-        # Copy scripts
-        $ScriptsPath = Join-Path $TempDir "scripts"
-        if (Test-Path $ScriptsPath) {
-            Write-Host "Installing scripts..."
-            $TargetScriptsDir = Join-Path $EmailSkillDir "scripts"
-            Copy-Item -Path $ScriptsPath -Destination $TargetScriptsDir -Recurse -Force
+        if (Get-Command uv -ErrorAction SilentlyContinue) {
+            Write-Host "uv found: scripts install their own dependencies (uv run ...)."
+        } elseif (Get-Command py -ErrorAction SilentlyContinue) {
+            py -3 -m pip install --user --quiet "dnspython>=2.6"
+        } else {
+            Write-Host "  note: Python 3.11+ and dnspython are needed for the deliverability audit."
         }
-
-        # Copy hooks
-        $HooksPath = Join-Path $TempDir "hooks"
-        if (Test-Path $HooksPath) {
-            Write-Host "Installing hooks..."
-            $TargetHooksDir = Join-Path $EmailSkillDir "hooks"
-            Copy-Item -Path $HooksPath -Destination $TargetHooksDir -Recurse -Force
-        }
-
-        # Install Python dependencies
-        $RequirementsFile = Join-Path $TempDir "requirements.txt"
-        if (Test-Path $RequirementsFile) {
-            Write-Host "Installing Python dependencies..."
-            try {
-                if (Get-Command pip3 -ErrorAction SilentlyContinue) {
-                    pip3 install -q -r $RequirementsFile 2>$null
-                } elseif (Get-Command pip -ErrorAction SilentlyContinue) {
-                    pip install -q -r $RequirementsFile 2>$null
-                } else {
-                    Write-Host "  ⚠️  pip not found — skipping Python dependencies" -ForegroundColor Yellow
-                }
-            } catch {
-                Write-Host "  ⚠️  pip install failed — you may need to run: pip install -r requirements.txt" -ForegroundColor Yellow
-            }
-        }
-
-        Write-Host ""
-        Write-Host "✓ Installation complete!" -ForegroundColor Green
-        Write-Host ""
-        Write-Host "Usage:"
-        Write-Host "  /email                    — Interactive email assistant menu"
-        Write-Host "  /email check              — Validate email before sending"
-        Write-Host "  /email write              — Compose professional emails"
-        Write-Host "  /email review             — Review and improve email drafts"
-        Write-Host "  /email audit              — Analyze email deliverability"
-        Write-Host "  /email sequence           — Build multi-email campaigns"
-        Write-Host "  /email plan               — Design email strategy"
-        Write-Host ""
-        Write-Host "Skills installed at: $SkillsDir\email*"
-        Write-Host "Agents installed at: $AgentsDir\email-*.md"
-        Write-Host ""
+    } finally {
+        if ($temp -and (Test-Path $temp)) { Remove-Item -Recurse -Force $temp }
     }
-    finally {
-        # Cleanup temp directory
-        if (Test-Path $TempDir) {
-            Remove-Item -Path $TempDir -Recurse -Force -ErrorAction SilentlyContinue
-        }
-    }
+
+    Write-Host ""
+    Write-Host "Installed. In Claude Code run /email (or /email-audit example.com)."
+    Write-Host "Hooks are only active with the plugin install: /plugin install email --marketplace CutNBreak/claude-email"
 }
 
-function Check-Prerequisites {
-    if (-not (Get-Command python -ErrorAction SilentlyContinue)) {
-        if (-not (Get-Command python3 -ErrorAction SilentlyContinue)) {
-            Write-Host "Error: Python not found. Please install Python 3.7+." -ForegroundColor Red
-            exit 1
-        }
-    }
-
-    if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-        Write-Host "Error: git not found. Please install git." -ForegroundColor Red
-        exit 1
-    }
-}
-
-# Run main function
-Main
+Install-ClaudeEmail

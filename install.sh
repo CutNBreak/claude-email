@@ -1,116 +1,63 @@
 #!/usr/bin/env bash
-# install.sh — Install claude-email skill ecosystem
-# Usage: curl -fsSL https://raw.githubusercontent.com/AgriciDaniel/claude-email/main/install.sh | bash
+# install.sh - skills-only install of claude-email (no plugin hooks).
+#
+# The recommended install is the Claude Code plugin, which also wires the hooks:
+#   /plugin install email --marketplace CutNBreak/claude-email
+#
+# This script copies the skills and agents into ~/.claude instead:
+#   curl -fsSL https://raw.githubusercontent.com/CutNBreak/claude-email/main/install.sh | bash
+#   ./install.sh            (from a clone: installs that working tree)
 
 set -euo pipefail
 
-REPO_URL="https://github.com/AgriciDaniel/claude-email"
+REPO_URL="https://github.com/CutNBreak/claude-email"
 SKILLS_DIR="${HOME}/.claude/skills"
 AGENTS_DIR="${HOME}/.claude/agents"
 
 main() {
-    echo "Installing claude-email skill ecosystem..."
-    echo ""
+    command -v git >/dev/null 2>&1 || { echo "error: git not found" >&2; exit 1; }
 
-    # Check prerequisites
-    check_prerequisites
+    local src
+    if [[ -f "./.claude-plugin/plugin.json" && -d "./skills/email" ]]; then
+        src="$(pwd)"
+    else
+        src="$(mktemp -d)"
+        trap 'rm -rf "$src"' EXIT
+        echo "Cloning ${REPO_URL}..."
+        git clone --depth 1 --quiet "$REPO_URL" "$src"
+    fi
 
-    # Create target directories
-    mkdir -p "$SKILLS_DIR"
-    mkdir -p "$AGENTS_DIR"
+    mkdir -p "$SKILLS_DIR" "$AGENTS_DIR"
 
-    # Clone repo to temp directory
-    TEMP_DIR=$(mktemp -d)
-    trap 'rm -rf "$TEMP_DIR"' EXIT
-
-    echo "Cloning repository..."
-    git clone --depth 1 "$REPO_URL" "$TEMP_DIR" >/dev/null 2>&1
-
-    # Copy main orchestrator skill
-    echo "Installing main orchestrator skill..."
-    cp -r "$TEMP_DIR/email" "$SKILLS_DIR/"
-
-    # Copy sub-skills
-    echo "Installing sub-skills..."
-    for skill_dir in "$TEMP_DIR/skills"/email-*; do
-        if [[ -d "$skill_dir" ]]; then
-            skill_name=$(basename "$skill_dir")
-            cp -r "$skill_dir" "$SKILLS_DIR/"
-            echo "  ✓ $skill_name"
-        fi
+    # Plugin skill skills/<x> installs as ~/.claude/skills/email-<x> (email stays email),
+    # so commands are /email, /email-check, /email-audit ... The skills find their shared
+    # references and scripts at ../email/, which this layout keeps.
+    for dir in "$src"/skills/*/; do
+        name="$(basename "$dir")"
+        target="email-${name}"
+        [[ "$name" == "email" ]] && target="email"
+        rm -rf "${SKILLS_DIR:?}/${target}"
+        cp -R "$dir" "${SKILLS_DIR}/${target}"
+        echo "  skill  ${target}"
     done
 
-    # Copy agents
-    echo "Installing agents..."
-    if [[ -d "$TEMP_DIR/agents" ]]; then
-        for agent_file in "$TEMP_DIR/agents"/email-*.md; do
-            if [[ -f "$agent_file" ]]; then
-                agent_name=$(basename "$agent_file")
-                cp "$agent_file" "$AGENTS_DIR/"
-                echo "  ✓ $agent_name"
-            fi
-        done
+    for agent in "$src"/agents/email-*.md; do
+        cp "$agent" "$AGENTS_DIR/"
+        echo "  agent  $(basename "$agent")"
+    done
+
+    if command -v uv >/dev/null 2>&1; then
+        echo "uv found: scripts install their own dependencies (uv run ...)."
+    elif command -v python3 >/dev/null 2>&1; then
+        python3 -m pip install --user --quiet "dnspython>=2.6" 2>/dev/null \
+            || echo "  note: install dnspython for the deliverability audit: pip install dnspython"
+    else
+        echo "  note: Python 3.11+ is needed for the bundled scripts."
     fi
 
-    # Copy scripts (if exists)
-    if [[ -d "$TEMP_DIR/scripts" ]]; then
-        echo "Installing scripts..."
-        cp -r "$TEMP_DIR/scripts" "$SKILLS_DIR/email/"
-        chmod +x "$SKILLS_DIR/email/scripts"/*.py 2>/dev/null || true
-    fi
-
-    # Copy hooks and make executable
-    if [[ -d "$TEMP_DIR/hooks" ]]; then
-        echo "Installing hooks..."
-        cp -r "$TEMP_DIR/hooks" "$SKILLS_DIR/email/"
-        chmod +x "$SKILLS_DIR/email/hooks"/*.sh 2>/dev/null || true
-        chmod +x "$SKILLS_DIR/email/hooks"/*.py 2>/dev/null || true
-    fi
-
-    # Install Python dependencies
-    if [[ -f "$TEMP_DIR/requirements.txt" ]]; then
-        echo "Installing Python dependencies..."
-        if command -v pip3 >/dev/null 2>&1; then
-            pip3 install -q -r "$TEMP_DIR/requirements.txt" 2>/dev/null || {
-                echo "  ⚠️  pip install failed — you may need to run: pip3 install -r requirements.txt"
-            }
-        elif command -v pip >/dev/null 2>&1; then
-            pip install -q -r "$TEMP_DIR/requirements.txt" 2>/dev/null || {
-                echo "  ⚠️  pip install failed — you may need to run: pip install -r requirements.txt"
-            }
-        else
-            echo "  ⚠️  pip not found — skipping Python dependencies"
-        fi
-    fi
-
-    echo ""
-    echo "✓ Installation complete!"
-    echo ""
-    echo "Usage:"
-    echo "  /email                    — Interactive email assistant menu"
-    echo "  /email check              — Validate email before sending"
-    echo "  /email write              — Compose professional emails"
-    echo "  /email review             — Review and improve email drafts"
-    echo "  /email audit              — Analyze email deliverability"
-    echo "  /email sequence           — Build multi-email campaigns"
-    echo "  /email plan               — Design email strategy"
-    echo ""
-    echo "Skills installed at: $SKILLS_DIR/email*"
-    echo "Agents installed at: $AGENTS_DIR/email-*.md"
-    echo ""
+    echo
+    echo "Installed. In Claude Code run /email (or /email-audit example.com)."
+    echo "Hooks are only active with the plugin install: /plugin install email --marketplace CutNBreak/claude-email"
 }
 
-check_prerequisites() {
-    if ! command -v python3 >/dev/null 2>&1; then
-        echo "Error: python3 not found. Please install Python 3.7+."
-        exit 1
-    fi
-
-    if ! command -v git >/dev/null 2>&1; then
-        echo "Error: git not found. Please install git."
-        exit 1
-    fi
-}
-
-# Run main function (prevents partial execution on curl pipe)
 main "$@"

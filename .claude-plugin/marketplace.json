@@ -1,0 +1,19 @@
+{
+  "name": "claude-email",
+  "owner": {
+    "name": "CutNBreak",
+    "url": "https://github.com/CutNBreak"
+  },
+  "metadata": {
+    "description": "Claude Email: email management, deliverability and marketing plugin for Claude Code."
+  },
+  "plugins": [
+    {
+      "name": "email",
+      "source": "./",
+      "description": "Inbox triage, composition, pre-send review, deliverability audits, sequences and strategy, with quality-gate hooks.",
+      "version": "2.0.0",
+      "category": "productivity"
+    }
+  ]
+}
