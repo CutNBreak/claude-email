@@ -18,7 +18,7 @@ main() {
         echo "Removing main orchestrator skill..."
         rm -rf "$SKILLS_DIR/email"
         echo "  ✓ email/"
-        ((REMOVED_COUNT++))
+        REMOVED_COUNT=$((REMOVED_COUNT + 1))
     fi
 
     # Remove sub-skills
@@ -27,7 +27,7 @@ main() {
         if [[ -d "$SKILLS_DIR/$skill_name" ]]; then
             rm -rf "$SKILLS_DIR/$skill_name"
             echo "  ✓ $skill_name/"
-            ((REMOVED_COUNT++))
+            REMOVED_COUNT=$((REMOVED_COUNT + 1))
         fi
     done
 
@@ -38,7 +38,7 @@ main() {
             agent_name=$(basename "$agent_file")
             rm -f "$agent_file"
             echo "  ✓ $agent_name"
-            ((REMOVED_COUNT++))
+            REMOVED_COUNT=$((REMOVED_COUNT + 1))
         fi
     done
 

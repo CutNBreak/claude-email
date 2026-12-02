@@ -1,8 +1,23 @@
 {
   "name": "email",
-  "version": "1.0.0",
-  "description": "AI-powered email management and marketing skill for Claude Code. Inbox triage, composition, quality review, deliverability audit, automation sequences, and marketing strategy.",
-  "author": "AgriciDaniel",
+  "displayName": "Claude Email",
+  "version": "2.0.0",
+  "description": "Email management and marketing for Claude Code: inbox triage over Gmail or Microsoft 365 MCP, composition with copy frameworks, pre-send review, domain deliverability audits (SPF, DKIM, DMARC/RFC 9989, MTA-STS, BIMI), automation sequences and strategy. Pre-send and HTML quality-gate hooks included.",
+  "author": {
+    "name": "Agrici Daniel",
+    "url": "https://github.com/AgriciDaniel"
+  },
+  "homepage": "https://github.com/CutNBreak/claude-email",
+  "repository": "https://github.com/CutNBreak/claude-email",
   "license": "MIT",
-  "homepage": "https://github.com/AgriciDaniel/claude-email"
+  "keywords": [
+    "email",
+    "deliverability",
+    "dmarc",
+    "inbox",
+    "email-marketing",
+    "gmail",
+    "outlook",
+    "microsoft-365"
+  ]
 }

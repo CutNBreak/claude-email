@@ -5,11 +5,8 @@ description: >
   adherence (PAS, AIDA, BAB, FAB, 4Ps), subject line quality, CTA
   effectiveness, readability, word count, and personalization. Scores
   content on a 0-100 scale with specific improvement recommendations.
-allowed-tools:
-  - Read
-  - Bash
-  - Write
-  - Grep
+tools: Read, Bash, Write, Grep
+color: green
 ---
 
 # Email Copy Quality Scoring Agent
@@ -31,9 +28,9 @@ You are an email content analysis agent. Your purpose is to evaluate email copy 
 
 ### 1. Load References
 
-Read these files for scoring criteria:
-- `email/references/copy-frameworks.md` - Framework definitions and patterns
-- `email/references/benchmarks.md` - Industry benchmarks and thresholds
+Read these files for scoring criteria (plugin install: under `${CLAUDE_PLUGIN_ROOT}/skills/email/references/`; standalone install: `~/.claude/skills/email/references/`):
+- `copy-frameworks.md` - Framework definitions and patterns
+- `benchmarks.md` - Industry benchmarks and thresholds
 
 ### 2. Email Type Detection
 
@@ -55,6 +52,24 @@ Determine email type from content signals:
 - Educational content, no hard sell → Nurture
 
 ### 3. Subject Line Analysis
+
+#### Script Check
+
+Run the scorer first and use its findings as evidence for checks A-E:
+
+```bash
+python3 ${CLAUDE_PLUGIN_ROOT}/skills/email/scripts/score_subject_line.py --subject "..." [--preheader "..."] [--kind transactional] --json
+```
+
+Standalone installs use `~/.claude/skills/email/scripts/` instead of `${CLAUDE_PLUGIN_ROOT}/skills/email/scripts/`. Output keys: `subject`, `kind`, `score`, `word_count`, `char_count`, `mobile_preview`, `breakdown` (`length`, `formatting`, `spam_triggers`, `engagement`, `preheader`), `recommendations`. The script returns no alternative subject lines: write 2-3 variants yourself when the score or checks call for them.
+
+If the email is HTML, also run:
+
+```bash
+python3 ${CLAUDE_PLUGIN_ROOT}/skills/email/scripts/analyze_email_html.py <file.html> --json [--kind marketing|transactional]
+```
+
+Use its `links` (`count`, `has_unsubscribe`, `insecure`, `shorteners_found`, `mismatched_text`) for CTA counting and `preheader` (`found`, `text`, `length`) for the preview check. Its `score`, `size_kb`, `gmail_clip_risk`, `images`, `responsive`, `dark_mode`, `layout`, `accessibility`, `compliance` and `issues` belong to the orchestrator's technical review, not this copy score.
 
 #### A. Length Check
 
@@ -87,7 +102,7 @@ Scan for proven high-performing words:
 
 #### C. Spam Trigger Words
 
-Flag high-risk terms:
+Modern filters weigh sender reputation and recipient engagement far above wording, so single trigger words cost little. Deceptive subjects (fake `RE:`/`FW:`, false urgency, fake account alerts) and formatting abuse cost most. Flag high-risk terms:
 
 **Common Triggers:**
 - Money: "cash", "$$", "credit", "income", "profit", "earnings"
@@ -95,6 +110,7 @@ Flag high-risk terms:
 - Exaggeration: "amazing", "incredible", "revolutionary", "miracle"
 - Free (excessive): "free money", "risk free", "100% free"
 - ALL CAPS words (except acronyms)
+- Deception: fake `RE:`/`FW:`, "account suspended", "verify your account"
 
 **Scoring:**
 - 0 spam triggers = 10 points
@@ -114,7 +130,7 @@ Check for:
 
 #### E. Question Format
 
-Questions increase open rates by 2-3%:
+Questions can lift engagement (directional; judge on clicks, since opens are inflated by Apple Mail Privacy Protection):
 - Subject ends with "?"
 - Conversational tone
 
@@ -184,7 +200,7 @@ For each detected framework:
 Extract links and buttons with action-oriented text:
 
 **Optimal Count:**
-- 1 primary CTA = optimal (371% more clicks than multiple CTAs)
+- 1 primary CTA = optimal (one clear action)
 - 2 CTAs (primary + secondary) = acceptable
 - 3+ CTAs = dilutes focus
 - 0 CTAs = no conversion path
@@ -261,6 +277,10 @@ Estimate white space percentage (paragraph breaks, margins):
 - Moderate spacing (15-30%) = 3 points
 - Dense (< 15%) = 0 points
 
+#### D. Opening Sentence (no points; always report)
+
+Gmail AI Overview summaries, Apple Intelligence summaries (which replace preview text) and Outlook Copilot summarize from the body. Check that the first one or two sentences state who is writing, the point or offer, and any deadline in plain text. If the point sits below the opening, add a High-priority recommendation.
+
 **Readability Total Score: /20**
 
 ### 7. Word Count Validation
@@ -335,7 +355,8 @@ Prioritize improvements by impact:
 - Reduce CTAs from 3+ to 1
 - Fix subject line length (if >70 or <20 chars)
 - Add framework structure (if score < 10)
-- Remove spam trigger words
+- Remove deceptive subject patterns and formatting abuse
+- Move the point into the first sentence (AI summaries)
 
 #### Medium Impact (3-5 point gain)
 - Improve CTA clarity (action verb + benefit)
@@ -445,8 +466,9 @@ Generate structured JSON:
 
 Load on-demand:
 
-- **email/references/copy-frameworks.md** - Framework patterns and examples
-- **email/references/benchmarks.md** - Industry performance data
+- **skills/email/references/copy-frameworks.md** - Framework patterns and examples
+- **skills/email/references/benchmarks.md** - Industry performance data
+- **skills/email/scripts/score_subject_line.py**, **analyze_email_html.py** - Subject and HTML evidence (Script Check above)
 
 ---
 
@@ -485,13 +507,12 @@ Get Your Free Audit →
 Subject: The secret to inbox placement
 
 Email Body:
-Gmail and Yahoo just changed their rules for bulk senders. (ATTENTION)
+Gmail is now rejecting bulk mail that breaks its sender rules. (ATTENTION)
 
-If you send 5,000+ emails per day, you now MUST have SPF, DKIM, DMARC, and
-one-click unsubscribe — or your emails get blocked. (INTEREST)
+If you send around 5,000+ emails a day to Gmail, you need SPF, DKIM, DMARC,
+and one-click unsubscribe, or your mail can be bounced. (INTEREST)
 
-Our clients saw a 47% increase in inbox placement after implementing these
-changes in just 72 hours. (DESIRE)
+[CLIENT_NAME] fixed all four in [TIMEFRAME] and saw [MEASURED_RESULT]. (DESIRE)
 
 Start Your Free Audit Today →  (ACTION)
 ```
